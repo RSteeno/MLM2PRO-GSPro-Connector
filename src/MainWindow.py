@@ -37,6 +37,10 @@ class MainWindow(QMainWindow, Ui_MainWindow):
     good_putt_color = '#fbff00'
     bad_shot_color = '#ff3800'
     corrected_value_color = '#ffa500'
+    bluetooth_launch_monitors = {
+        LaunchMonitor.MLM2PRO_BT: DeviceLaunchMonitorBluetoothMLM2PRO,
+        LaunchMonitor.R10_BT: DeviceLaunchMonitorBluetoothR10,
+    }
 
     def __init__(self, app):
         super().__init__()
@@ -128,20 +132,16 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             if len(self.settings.gspro_path) > 0 and len(self.settings.grspo_window_name) and os.path.exists(self.settings.gspro_path):
                 self.log_message(LogMessageTypes.LOG_WINDOW, LogMessageSystems.CONNECTOR, f'Starting GSPro')
                 self.gspro_connection.gspro_start(self.settings, True)
-            if self.settings.device_id != LaunchMonitor.RELAY_SERVER and \
-                    self.settings.device_id != LaunchMonitor.MLM2PRO_BT and \
-                    self.settings.device_id != LaunchMonitor.R10_BT and \
-                    hasattr(self.settings, 'default_device') and self.settings.default_device != 'None':
+            if self.__is_screenshot_monitor() and hasattr(self.settings, 'default_device') and self.settings.default_device != 'None':
                 self.log_message(LogMessageTypes.LOG_WINDOW, LogMessageSystems.CONNECTOR, f'Default Device specified, attempting to auto start all software')
                 devices = Devices(self.app_paths)
                 device = devices.find_device(self.settings.default_device)
                 if not device is None:
                     self.launch_monitor.select_device.select_device(device)
                     self.log_message(LogMessageTypes.LOG_WINDOW, LogMessageSystems.CONNECTOR, f'Selecting Device:{device.name}')
-            elif self.settings.device_id == LaunchMonitor.MLM2PRO_BT or \
-                    self.settings.device_id == LaunchMonitor.R10_BT:
+            elif self.__is_bluetooth_monitor():
                 self.launch_monitor.server_start_stop()
-            elif self.settings.device_id == LaunchMonitor.RELAY_SERVER:
+            elif self.__is_relay_monitor():
                 self.launch_monitor.resume()
             self.putting.putting_stop_start()
 
@@ -154,9 +154,7 @@ class MainWindow(QMainWindow, Ui_MainWindow):
         if self.settings_form.prev_device_id != self.settings.device_id:
             if self.launch_monitor is not None:
                 self.launch_monitor.shutdown()
-            if self.settings.device_id != LaunchMonitor.RELAY_SERVER and \
-                    self.settings.device_id != LaunchMonitor.MLM2PRO_BT and \
-                    self.settings.device_id != LaunchMonitor.R10_BT:
+            if self.__is_screenshot_monitor():
                 self.launch_monitor = DeviceLaunchMonitorScreenshot(self)
                 self.device_control_widget.show()
                 self.server_control_widget.hide()
@@ -165,14 +163,21 @@ class MainWindow(QMainWindow, Ui_MainWindow):
             else:
                 self.device_control_widget.hide()
                 self.server_control_widget.show()
-                if self.settings.device_id == LaunchMonitor.RELAY_SERVER:
+                if self.__is_relay_monitor():
                     self.launch_monitor = DeviceLaunchMonitorRelayServer(self)
-                elif self.settings.device_id == LaunchMonitor.MLM2PRO_BT:
-                    self.launch_monitor = DeviceLaunchMonitorBluetoothMLM2PRO(self)
                 else:
-                    self.launch_monitor = DeviceLaunchMonitorBluetoothR10(self)
+                    self.launch_monitor = MainWindow.bluetooth_launch_monitors[self.settings.device_id](self)
                 self.actionDevices.setEnabled(False)
             self.launch_monitor_groupbox.setTitle(f"{self.settings.device_id} Launch Monitor")
+
+    def __is_relay_monitor(self):
+        return self.settings.device_id == LaunchMonitor.RELAY_SERVER
+
+    def __is_bluetooth_monitor(self):
+        return self.settings.device_id in MainWindow.bluetooth_launch_monitors
+
+    def __is_screenshot_monitor(self):
+        return not self.__is_relay_monitor() and not self.__is_bluetooth_monitor()
 
     def __restart_connector(self):
         self.launch_monitor.resume()
